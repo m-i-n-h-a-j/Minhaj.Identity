@@ -118,9 +118,11 @@ namespace Minhaj.Identity.Infrastructure.Services.Auth
         {
             var user = await userManager.FindByEmailAsync(request.Email);
 
+            // Do not reveal whether the email is registered. Return success either way;
+            // only actually send an email when the account exists.
             if (user is null)
             {
-                return Result<string>.Failure("Invalid request.");
+                return Result<string>.Success(string.Empty);
             }
 
             var token = await userManager.GeneratePasswordResetTokenAsync(user);
@@ -203,7 +205,9 @@ namespace Minhaj.Identity.Infrastructure.Services.Auth
                 }
             }
 
-            return Result<string>.Success(token);
+            // Never return the reset token to the caller — it goes only to the user's
+            // inbox via the emailed link.
+            return Result<string>.Success(string.Empty);
         }
 
         public async Task<Result<string>> ResetPasswordAsync(ResetPasswordRequestDto request)
