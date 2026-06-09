@@ -1,0 +1,54 @@
+services:
+  traefik:
+    image: traefik:v3.6
+    container_name: traefik
+    restart: unless-stopped
+    command:
+      - --configFile=/etc/traefik/traefik.yml
+    ports:
+      - "80:80"
+      - "443:443"
+      - "8081:8080" # dashboard only for local testing
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./traefik/traefik.yml:/etc/traefik/traefik.yml:ro
+      - ./traefik/dynamic.yml:/etc/traefik/dynamic.yml:ro
+      - ./traefik/certs:/certs:ro
+    networks:
+      - origin
+
+  origin-identity:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    env_file:
+      - .env
+    container_name: origin-identity
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:8080
+
+      # important: make ASP.NET trust Traefik forwarded headers
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+
+    labels:
+      - traefik.enable=true
+
+      - traefik.http.routers.identity.rule=Host(`auth.origin`)
+      - traefik.http.routers.identity.entrypoints=websecure
+      - traefik.http.routers.identity.tls=true
+
+      - traefik.http.services.identity.loadbalancer.server.port=8080
+
+      # redirect plain HTTP to HTTPS
+      - traefik.http.routers.identity-http.rule=Host(`auth.origin`)
+      - traefik.http.routers.identity-http.entrypoints=web
+      - traefik.http.routers.identity-http.middlewares=https-redirect@file
+
+    networks:
+      - origin
+
+networks:
+  origin:
+    driver: bridge

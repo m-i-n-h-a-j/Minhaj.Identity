@@ -1,0 +1,11 @@
+http:
+  middlewares:
+    https-redirect:
+      redirectScheme:
+        scheme: https
+        permanent: true
+
+tls:
+  certificates:
+    - certFile: /certs/auth.origin.pem
+      keyFile: /certs/auth.origin-key.pem
