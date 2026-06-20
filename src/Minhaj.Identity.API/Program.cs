@@ -18,7 +18,7 @@ builder.Services.AddCors(options =>
             policy
                 .WithOrigins(
                     "http://localhost:4200",
-                    "https://origin-client-sample.netlify.app",
+                    "https://localhost:4200",
                     "https://ragam-music.netlify.app"
                 )
                 .AllowAnyHeader()
@@ -31,15 +31,12 @@ builder.Services.AddCors(options =>
 
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
-
 builder.Services.AddInfrastructure(builder.Configuration, builder.Environment.IsDevelopment());
-
 builder.Services.AddAuthorization();
 
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-
     options.KnownIPNetworks.Clear();
     options.KnownProxies.Clear();
 });
@@ -119,12 +116,9 @@ app.MapMethods(
     .AllowAnonymous();
 
 app.UseCors("AllowClients");
-
 app.UseAuthentication();
 app.UseAuthorization();
-
 app.UseStaticFiles();
-
 app.UseStaticFiles(
     new StaticFileOptions
     {
@@ -149,5 +143,4 @@ app.MapWhen(
 );
 
 app.MapControllers();
-
 app.Run();

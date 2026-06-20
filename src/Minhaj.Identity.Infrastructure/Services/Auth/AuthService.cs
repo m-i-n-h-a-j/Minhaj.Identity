@@ -137,7 +137,7 @@ namespace Minhaj.Identity.Infrastructure.Services.Auth
             else
             {
                 resetUrl =
-                    $"https://origin-identity.onrender.com/auth/reset-password?userId={Uri.EscapeDataString(user.Id.ToString())}&token={Uri.EscapeDataString(token)}";
+                    $"https://minhaj-identity.onrender.com/auth/reset-password?userId={Uri.EscapeDataString(user.Id.ToString())}&token={Uri.EscapeDataString(token)}";
             }
 
             var payload = new

@@ -1,4 +1,7 @@
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Minhaj.Identity.Infrastructure.Auth;
 using OpenIddict.Abstractions;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 
@@ -18,6 +21,7 @@ namespace Minhaj.Identity.Infrastructure.Identity.OpenIddict
 
             await SeedAngularSpaApplicationAsync(applicationManager);
             await SeedRagamWebApplicationAsync(applicationManager);
+            await SeedBffClientAsync(scope);
         }
 
         #region Scopes
@@ -107,6 +111,7 @@ namespace Minhaj.Identity.Infrastructure.Identity.OpenIddict
             descriptor.Permissions.UnionWith([
                 Permissions.Endpoints.Authorization,
                 Permissions.Endpoints.Token,
+                Permissions.Endpoints.Revocation,
                 Permissions.Endpoints.EndSession,
                 "ept:userinfo",
                 Permissions.GrantTypes.AuthorizationCode,
@@ -155,6 +160,7 @@ namespace Minhaj.Identity.Infrastructure.Identity.OpenIddict
             descriptor.Permissions.UnionWith([
                 Permissions.Endpoints.Authorization,
                 Permissions.Endpoints.Token,
+                Permissions.Endpoints.Revocation,
                 Permissions.Endpoints.EndSession,
                 "ept:userinfo",
                 Permissions.GrantTypes.AuthorizationCode,
@@ -167,6 +173,83 @@ namespace Minhaj.Identity.Infrastructure.Identity.OpenIddict
                 Permissions.Prefixes.Scope + "ragam_api",
             ]);
 
+            descriptor.Requirements.Add(Requirements.Features.ProofKeyForCodeExchange);
+
+            if (existingApplication is null)
+            {
+                await applicationManager.CreateAsync(descriptor);
+            }
+            else
+            {
+                await applicationManager.UpdateAsync(existingApplication, descriptor);
+            }
+        }
+
+        /// <summary>
+        /// Confidential client used by the server-side token handler (<c>BffAuthController</c>).
+        /// Unlike the public SPA clients, the authorization-code exchange and refresh-token
+        /// grant happen on the backend with this secret, so the refresh token is never exposed
+        /// to the browser — it is kept in an HttpOnly cookie instead. The single redirect URI
+        /// is the fixed backend callback, and it is granted every API scope so it can broker
+        /// logins for any registered SPA.
+        /// </summary>
+        public static async Task SeedBffClientAsync(IServiceScope serviceScope)
+        {
+            var applicationManager =
+                serviceScope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>();
+
+            var configuration =
+                serviceScope.ServiceProvider.GetRequiredService<IConfiguration>();
+
+            var environment =
+                serviceScope.ServiceProvider.GetRequiredService<IHostEnvironment>();
+
+            var existingApplication = await applicationManager.FindByClientIdAsync(
+                BffAuthConstants.ClientId
+            );
+
+            var secret = BffAuthConstants.ResolveClientSecret(
+                configuration[BffAuthConstants.ClientSecretConfigKey],
+                environment.IsDevelopment()
+            );
+
+            var descriptor = new OpenIddictApplicationDescriptor
+            {
+                ClientId = BffAuthConstants.ClientId,
+                DisplayName = "Minhaj Identity BFF (server-side token handler)",
+                ClientType = ClientTypes.Confidential,
+                ClientSecret = secret,
+                ConsentType = ConsentTypes.Implicit,
+            };
+
+            // Single fixed backend callback (not a per-SPA URL): the BFF validates the SPA
+            // return target itself against its origin allow-list.
+            descriptor.RedirectUris.Add(
+                new Uri(
+                    BffAuthConstants.AuthBaseUrl(environment.IsDevelopment())
+                        + BffAuthConstants.CallbackPath
+                )
+            );
+
+            descriptor.Permissions.UnionWith([
+                Permissions.Endpoints.Authorization,
+                Permissions.Endpoints.Token,
+                Permissions.Endpoints.Revocation,
+                Permissions.Endpoints.EndSession,
+                "ept:userinfo",
+                Permissions.GrantTypes.AuthorizationCode,
+                Permissions.GrantTypes.RefreshToken,
+                Permissions.ResponseTypes.Code,
+                Permissions.Prefixes.Scope + Scopes.OpenId,
+                Permissions.Prefixes.Scope + Scopes.Profile,
+                Permissions.Prefixes.Scope + Scopes.Email,
+                Permissions.Prefixes.Scope + Scopes.OfflineAccess,
+                Permissions.Prefixes.Scope + "origin_api",
+                Permissions.Prefixes.Scope + "ragam_api",
+            ]);
+
+            // PKCE is kept even though the client is confidential: the backend holds the
+            // code_verifier across the authorize redirect.
             descriptor.Requirements.Add(Requirements.Features.ProofKeyForCodeExchange);
 
             if (existingApplication is null)
