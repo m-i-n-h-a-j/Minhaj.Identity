@@ -21,6 +21,7 @@ namespace Minhaj.Identity.Infrastructure.Identity.OpenIddict
 
             await SeedAngularSpaApplicationAsync(applicationManager);
             await SeedRagamWebApplicationAsync(applicationManager);
+            await SeedRagamAndroidApplicationAsync(applicationManager);
             await SeedBffClientAsync(scope);
         }
 
@@ -156,6 +157,60 @@ namespace Minhaj.Identity.Infrastructure.Identity.OpenIddict
 
             descriptor.RedirectUris.Add(new Uri("https://ragam-music.netlify.app/auth/callback"));
             descriptor.PostLogoutRedirectUris.Add(new Uri("https://ragam-music.netlify.app"));
+
+            descriptor.Permissions.UnionWith([
+                Permissions.Endpoints.Authorization,
+                Permissions.Endpoints.Token,
+                Permissions.Endpoints.Revocation,
+                Permissions.Endpoints.EndSession,
+                "ept:userinfo",
+                Permissions.GrantTypes.AuthorizationCode,
+                Permissions.GrantTypes.RefreshToken,
+                Permissions.ResponseTypes.Code,
+                Permissions.Prefixes.Scope + Scopes.OpenId,
+                Permissions.Prefixes.Scope + Scopes.Profile,
+                Permissions.Prefixes.Scope + Scopes.Email,
+                Permissions.Prefixes.Scope + Scopes.OfflineAccess,
+                Permissions.Prefixes.Scope + "ragam_api",
+            ]);
+
+            descriptor.Requirements.Add(Requirements.Features.ProofKeyForCodeExchange);
+
+            if (existingApplication is null)
+            {
+                await applicationManager.CreateAsync(descriptor);
+            }
+            else
+            {
+                await applicationManager.UpdateAsync(existingApplication, descriptor);
+            }
+        }
+
+        /// <summary>
+        /// Public native client for the Ragam Android app. Unlike the web SPAs it cannot use
+        /// the cookie-based BFF flow, so it runs the OAuth Authorization Code + PKCE flow
+        /// directly and receives the authorization response on a custom URI scheme
+        /// (<c>com.ragam.music://oauth-callback</c>) handled by AppAuth on the device. It is
+        /// granted only the Ragam API scope.
+        /// </summary>
+        public static async Task SeedRagamAndroidApplicationAsync(
+            IOpenIddictApplicationManager applicationManager
+        )
+        {
+            const string clientId = "ragam-android";
+            var existingApplication = await applicationManager.FindByClientIdAsync(clientId);
+
+            var descriptor = new OpenIddictApplicationDescriptor
+            {
+                ClientId = clientId,
+                DisplayName = "Ragam Android",
+                ClientType = ClientTypes.Public,
+                ConsentType = ConsentTypes.Systematic,
+            };
+
+            // Custom-scheme callbacks handled by AppAuth's RedirectUriReceiverActivity.
+            descriptor.RedirectUris.Add(new Uri("com.ragam.music://oauth-callback"));
+            descriptor.PostLogoutRedirectUris.Add(new Uri("com.ragam.music://logout-callback"));
 
             descriptor.Permissions.UnionWith([
                 Permissions.Endpoints.Authorization,
